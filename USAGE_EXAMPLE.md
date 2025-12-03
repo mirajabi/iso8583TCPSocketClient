@@ -22,7 +22,7 @@ Add the dependency to your app's `build.gradle`:
 
 ```gradle
 dependencies {
-    implementation 'com.github.Miaadrajabi:iso8583TCPSocketClient:1.0.0'
+    implementation 'com.github.Miaadrajabi:iso8583TCPSocketClient:1.3.2'
 }
 ```
 

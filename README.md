@@ -3,7 +3,7 @@
 A lightweight, high-performance ISO-8583 TCP socket library for Android with comprehensive status monitoring, dual engine support, and production-ready features.
 
 ## Latest
-- Current version: 1.3.1
+- Current version: 1.3.2
 - Configuration Modes & Framing Guide: [docs/CONFIG_MODES.md](docs/CONFIG_MODES.md)
 
 ## 🚀 Features
@@ -40,7 +40,7 @@ Then add the dependency to your app's `build.gradle`:
 
 ```gradle
 dependencies {
-    implementation 'com.github.Miaadrajabi:iso8583TCPSocketClient:1.3.1'
+    implementation 'com.github.Miaadrajabi:iso8583TCPSocketClient:1.3.2'
 }
 ```
 
@@ -50,7 +50,7 @@ dependencies {
 <dependency>
     <groupId>com.github.Miaadrajabi</groupId>
     <artifactId>iso8583TCPSocketClient</artifactId>
-    <version>1.3.1</version>
+    <version>1.3.2</version>
 </dependency>
 ```
 
@@ -156,6 +156,27 @@ client.setRetryCallback(new RetryCallback() {
         System.err.println("All " + attempts + " attempts failed");
     }
 });
+```
+
+### Handling Raw Streams & Dynamic Idle Gap
+
+When dealing with servers that don't send a length header, you can configure the client to read until the stream is idle. The library implements a "Dynamic Idle Gap" strategy:
+1.  **First Byte**: Blocks until the first byte is received (respecting `readTimeout`).
+2.  **Subsequent Bytes**: Reads continuously until no data is available for `idleGapMs`.
+
+```java
+// Configure framing for raw stream reading
+FramingOptions framing = FramingOptions.builder()
+    .expectResponseHeader(false) // Disable header expectation
+    .idleGapMs(500)              // Wait 500ms after last byte to consider message complete
+    .maxMessageSizeBytes(4096)   // Optional safety limit
+    .build();
+
+// Apply framing options to the client
+client.updateFraming(framing);
+
+// Or use per-request
+IsoResponse response = client.sendAndReceive(message, framing);
 ```
 
 ## 📊 Status Checking Methods

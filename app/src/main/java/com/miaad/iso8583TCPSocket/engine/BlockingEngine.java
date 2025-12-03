@@ -418,6 +418,8 @@ public class BlockingEngine implements ConnectionEngine {
         }
     }
 
+    
+
     private byte[] readWithoutHeader(InputStream in, FramingOptions eff, long startTime) throws IOException {
         // Fixed length
         if (eff.getFixedResponseLength() > 0) {
@@ -434,7 +436,64 @@ public class BlockingEngine implements ConnectionEngine {
         }
         // Raw-until-idle
         changeState(ConnectionState.READING_DATA, "Reading response until idle");
-        return readUntilIdle(in, eff.getIdleGapMs(), eff.getMaxMessageSizeBytes());
+        
+        return readWithDynamicIdleGap(in, eff.getIdleGapMs(), eff.getMaxMessageSizeBytes());
+    }
+
+    private byte[] readWithDynamicIdleGap(InputStream in, int idleGapMs, int maxSize) throws IOException {
+        // Dynamic Idle Gap Strategy
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        byte[] temp = new byte[2048];
+
+        // 1. First Byte (Blocking Read)
+        // Do NOT check available() or idleGap for the very first read.
+        // Use in.read(temp) directly. This forces the socket to block and wait for the first byte,
+        // respecting the global socket timeout.
+        int firstRead = in.read(temp);
+        if (firstRead == -1) {
+            return new byte[0];
+        }
+        baos.write(temp, 0, firstRead);
+        
+        if (maxSize > 0 && baos.size() >= maxSize) {
+            return baos.toByteArray();
+        }
+
+        // 2. Subsequent Bytes (Dynamic Loop)
+        long lastDataTime = System.currentTimeMillis();
+        
+        while (true) {
+            if (in.available() > 0) {
+                int n = in.read(temp);
+                if (n < 0) {
+                    break; // EOF
+                }
+                if (n > 0) {
+                    baos.write(temp, 0, n);
+                    lastDataTime = System.currentTimeMillis(); // Reset idle timer
+                    
+                    if (maxSize > 0 && baos.size() >= maxSize) {
+                        break;
+                    }
+                }
+            } else {
+                // If no data: check if the time elapsed since lastDataTime exceeds idleGapMs.
+                long idleTime = System.currentTimeMillis() - lastDataTime;
+                if (idleTime > idleGapMs) {
+                    break; // Message is complete
+                }
+                
+                // If no, sleep for a short interval (e.g., 10ms) to avoid CPU busy-waiting.
+                try {
+                    Thread.sleep(10);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Interrupted while waiting for data", e);
+                }
+            }
+        }
+        
+        return baos.toByteArray();
     }
 
     private byte[] readFixedBytes(InputStream in, int length) throws IOException {
