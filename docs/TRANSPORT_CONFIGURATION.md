@@ -1,4 +1,4 @@
-﻿# Transport configuration
+# Transport configuration
 
 Use IsoConfig.Builder to select the transport. TCP is the default. TLS and
 mutual TLS use the Blocking engine. The builder rejects secure transport with
@@ -108,6 +108,6 @@ public final class SwitchExample {
 ## Trust and runtime requirements
 
 - The runtime validates the server certificate chain using its default trust configuration. The DNS name or IP passed to the builder must match the server certificate identity.
-- TLS 1.3 availability depends on the provider. Android's default provider supports it from API 29. Encrypted modes require a provider with endpoint identification support.
+- TLS 1.3 availability depends on the provider. Android's default provider supports it from API 29. TLS and mTLS require API 24 or newer for server endpoint identification. Plain TCP continues to support API 21 and above, including Android 6 (API 23).
 - A strict version policy fails when the runtime or server cannot negotiate that version. A failed secure handshake closes the connection.
 - The handshake timeout is a socket read timeout. The response read timeout applies after the handshake.

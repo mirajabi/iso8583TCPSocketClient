@@ -84,6 +84,9 @@ public class BlockingEngine implements ConnectionEngine {
 
     @Override
     public void connect() throws IOException {
+        if (config.isUseTls()) {
+            TlsSockets.requireSupportedAndroidVersion();
+        }
         // Check if any operation is in progress
         if (!transactionInProgress.compareAndSet(false, true)) {
             throw new IllegalStateException("Cannot connect while another operation is in progress");

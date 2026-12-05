@@ -1,5 +1,7 @@
 package com.miaad.iso8583TCPSocket.engine;
 
+import android.os.Build;
+
 import com.miaad.iso8583TCPSocket.IsoConfig;
 import com.miaad.iso8583TCPSocket.TlsVersionPolicy;
 import com.miaad.iso8583TCPSocket.TransportMode;
@@ -20,7 +22,14 @@ import javax.net.ssl.X509KeyManager;
 final class TlsSockets {
     private TlsSockets() {}
 
+    static void requireSupportedAndroidVersion() throws SSLHandshakeException {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            throw new SSLHandshakeException("TLS and mTLS require Android API 24 or newer");
+        }
+    }
+
     static SSLSocket layer(Socket tcp, IsoConfig config) throws IOException {
+        requireSupportedAndroidVersion();
         SSLSocket tls = null;
         try {
             KeyManager[] keys = null;
@@ -46,14 +55,10 @@ final class TlsSockets {
             if (enabled.isEmpty()) throw new SSLHandshakeException("Unsupported TLS policy: " + policy);
             SSLParameters parameters = tls.getSSLParameters();
             parameters.setProtocols(enabled.toArray(new String[0]));
-            try {
-                parameters.setEndpointIdentificationAlgorithm("HTTPS");
-            } catch (NoSuchMethodError e) {
-                SSLHandshakeException failure = new SSLHandshakeException(
-                        "TLS endpoint identification is unavailable on this runtime");
-                failure.initCause(e);
-                throw failure;
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+                throw new SSLHandshakeException("TLS and mTLS require Android API 24 or newer");
             }
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
             tls.setSSLParameters(parameters);
             tls.setSoTimeout(config.getHandshakeTimeoutMs());
             return tls;
