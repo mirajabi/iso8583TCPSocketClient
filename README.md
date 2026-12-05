@@ -3,13 +3,13 @@
 A lightweight, high-performance ISO-8583 TCP socket library for Android with comprehensive status monitoring, dual engine support, and production-ready features.
 
 ## Latest
-- Current version: 1.3.2
+- Current version: v1.4.0
 - Configuration Modes & Framing Guide: [docs/CONFIG_MODES.md](docs/CONFIG_MODES.md)
 
 ## 🚀 Features
 
 - **🔧 Dual Engine Support**: Both blocking and non-blocking (NIO) I/O engines
-- **🔒 TLS/SSL Support**: Built-in TLS encryption with certificate pinning
+- **🔒 TLS/SSL Support**: Blocking TLS 1.2, TLS 1.3, and mutual TLS
 - **🔄 Automatic Reconnection**: Configurable retry logic with exponential backoff
 - **📊 Comprehensive Status Monitoring**: 40+ status checking methods
 - **📡 Real-time State Management**: Detailed connection state monitoring
@@ -40,7 +40,7 @@ Then add the dependency to your app's `build.gradle`:
 
 ```gradle
 dependencies {
-    implementation 'com.github.Miaadrajabi:iso8583TCPSocketClient:1.3.2'
+    implementation 'com.github.Miaadrajabi:iso8583TCPSocketClient:v1.4.0'
 }
 ```
 
@@ -50,7 +50,7 @@ dependencies {
 <dependency>
     <groupId>com.github.Miaadrajabi</groupId>
     <artifactId>iso8583TCPSocketClient</artifactId>
-    <version>1.3.2</version>
+    <version>v1.4.0</version>
 </dependency>
 ```
 
@@ -505,9 +505,9 @@ python3 quick_server_test.py 5  # 5-second delay
 
 - **Minimum SDK**: API 21 (Android 5.0)
 - **Target SDK**: API 33+
-- **Java**: 8 or higher
-- **Gradle**: 6.7.1+
-- **Android Gradle Plugin**: 4.1+
+- **Java**: JDK 11 for the build, Java 8 bytecode for consumers
+- **Gradle**: 7.6.6
+- **Android Gradle Plugin**: 7.4.2
 
 ## 🏗️ Architecture
 
@@ -608,11 +608,12 @@ TcpClient client = new TcpClient.Builder()
 
 ### TLS Settings
 
-- `enableTls(boolean)`: Enable TLS encryption
-- `verifyHostname(boolean)`: Verify server hostname
-- `trustManager(X509TrustManager)`: Custom trust manager
-- `pinnedSpkiSha256(List<String>)`: Certificate pinning
-- `tlsProtocolVersions(List<String>)`: Supported TLS versions
+- `transport(TransportMode)`: Select TCP, TLS, or mutual TLS.
+- `tlsVersionPolicy(TlsVersionPolicy)`: Allow both TLS versions or require TLS 1.2 or 1.3.
+- `clientIdentityProvider(ClientIdentityProvider)`: Supply the client key manager for mTLS.
+- `handshakeTimeout(int)`: Set the handshake read timeout in milliseconds.
+
+See the [transport configuration guide](docs/TRANSPORT_CONFIGURATION.md) for individual and complete examples.
 
 ### Reconnection Settings
 
@@ -681,3 +682,7 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 **Miaad Rajabi**
 - Email: miaad.rajabi@gmail.com
 - GitHub: [@Miaadrajabi](https://github.com/Miaadrajabi)
+
+## Transport configuration
+
+Choose TCP, TLS 1.2, TLS 1.3, or mutual TLS using [the transport configuration guide](docs/TRANSPORT_CONFIGURATION.md).

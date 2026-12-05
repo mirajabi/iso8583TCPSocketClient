@@ -2,6 +2,13 @@
 
 All notable changes to the iso8583TCPSocket library will be documented in this file.
 
+## [1.4.0]
+
+- Added configurable Blocking TLS 1.2, TLS 1.3, and mutual TLS with a client identity provider.
+- Added endpoint identification and a configurable handshake read timeout.
+- Preserved plain TCP as the default and retained the legacy useTls builder method.
+- Updated the build toolchain to Android Gradle Plugin 7.4.2 and Gradle 7.6.6. Library bytecode still targets Java 8.
+
 ## [1.3.1] - 2025-11-11
 
 ### Added

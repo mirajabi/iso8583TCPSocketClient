@@ -8,7 +8,10 @@ public class IsoConfig {
     private final int port;
         private final int connectTimeoutMs;
     private final int readTimeoutMs;
-    private final boolean useTls;
+    private final TransportMode transport;
+    private final TlsVersionPolicy tlsVersionPolicy;
+    private final ClientIdentityProvider clientIdentityProvider;
+    private final int handshakeTimeoutMs;
     private final RetryConfig retryConfig;
     private final ConnectionMode connectionMode;
     private final boolean autoCloseAfterResponse;
@@ -28,7 +31,11 @@ public class IsoConfig {
         this.port = builder.port;
         this.connectTimeoutMs = builder.connectTimeoutMs;
         this.readTimeoutMs = builder.readTimeoutMs;
-        this.useTls = builder.useTls;
+        this.transport = builder.resolveTransport();
+        this.tlsVersionPolicy = builder.tlsVersionPolicy == null
+                ? TlsVersionPolicy.TLS_1_3_PREFERRED : builder.tlsVersionPolicy;
+        this.clientIdentityProvider = builder.clientIdentityProvider;
+        this.handshakeTimeoutMs = builder.handshakeTimeoutMs;
         this.retryConfig = builder.retryConfig;
         this.connectionMode = builder.connectionMode;
         this.autoCloseAfterResponse = builder.autoCloseAfterResponse;
@@ -47,7 +54,11 @@ public class IsoConfig {
     public int getPort() { return port; }
     public int getConnectTimeoutMs() { return connectTimeoutMs; }
     public int getReadTimeoutMs() { return readTimeoutMs; }
-    public boolean isUseTls() { return useTls; }
+    public boolean isUseTls() { return transport != TransportMode.TCP; }
+    public TransportMode getTransport() { return transport; }
+    public TlsVersionPolicy getTlsVersionPolicy() { return tlsVersionPolicy; }
+    public ClientIdentityProvider getClientIdentityProvider() { return clientIdentityProvider; }
+    public int getHandshakeTimeoutMs() { return handshakeTimeoutMs; }
     public RetryConfig getRetryConfig() { return retryConfig; }
     public ConnectionMode getConnectionMode() { return connectionMode; }
     public boolean isAutoCloseAfterResponse() { return autoCloseAfterResponse; }
@@ -66,7 +77,11 @@ public class IsoConfig {
         private int port;
         private int connectTimeoutMs = 30000; // Default 30 seconds
         private int readTimeoutMs = 30000;    // Default 30 seconds
-        private boolean useTls = false;
+        private Boolean useTls;
+        private TransportMode transport;
+        private TlsVersionPolicy tlsVersionPolicy;
+        private ClientIdentityProvider clientIdentityProvider;
+        private int handshakeTimeoutMs = 30000;
         private RetryConfig retryConfig = RetryConfig.defaultConfig();
         private ConnectionMode connectionMode = ConnectionMode.BLOCKING; // Default to blocking
         private boolean autoCloseAfterResponse = true; // Default: close after response
@@ -96,8 +111,32 @@ public class IsoConfig {
             return this;
         }
         
-                public Builder useTls(boolean useTls) {
+        public Builder useTls(boolean useTls) {
             this.useTls = useTls;
+            return this;
+        }
+
+        public Builder transport(TransportMode transport) {
+            if (transport == null) throw new IllegalArgumentException("transport is required");
+            this.transport = transport;
+            return this;
+        }
+
+        public Builder tlsVersionPolicy(TlsVersionPolicy policy) {
+            if (policy == null) throw new IllegalArgumentException("TLS version policy is required");
+            this.tlsVersionPolicy = policy;
+            return this;
+        }
+
+        public Builder clientIdentityProvider(ClientIdentityProvider provider) {
+            if (provider == null) throw new IllegalArgumentException("Client identity provider is required");
+            this.clientIdentityProvider = provider;
+            return this;
+        }
+
+        public Builder handshakeTimeout(int ms) {
+            if (ms <= 0) throw new IllegalArgumentException("Handshake timeout must be positive");
+            this.handshakeTimeoutMs = ms;
             return this;
         }
 
@@ -175,6 +214,25 @@ public class IsoConfig {
             if (this.nioSelectIntervalMs > 10) this.nioSelectIntervalMs = 10;
             this.enableHotPathLogs = false; // callbacks remain active
             return this;
+        }
+
+        private TransportMode resolveTransport() {
+            TransportMode resolved = transport != null ? transport
+                    : Boolean.TRUE.equals(useTls) ? TransportMode.TLS : TransportMode.TCP;
+            boolean secure = resolved != TransportMode.TCP;
+            if (useTls != null && useTls != secure) {
+                throw new IllegalArgumentException("useTls conflicts with transport");
+            }
+            if (secure && connectionMode != ConnectionMode.BLOCKING) {
+                throw new IllegalArgumentException("TLS and mTLS require BLOCKING mode");
+            }
+            if (!secure && tlsVersionPolicy != null) {
+                throw new IllegalArgumentException("TLS version policy requires TLS or MTLS transport");
+            }
+            if ((resolved == TransportMode.MTLS) != (clientIdentityProvider != null)) {
+                throw new IllegalArgumentException("Client identity provider is required only for MTLS");
+            }
+            return resolved;
         }
 
         public IsoConfig build() {

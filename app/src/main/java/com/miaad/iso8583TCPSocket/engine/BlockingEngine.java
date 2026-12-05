@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 
 import javax.net.ssl.SSLSocket;
-import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.SSLException;
 
 /**
  * Blocking I/O engine for ISO-8583 connections
@@ -46,6 +46,7 @@ public class BlockingEngine implements ConnectionEngine {
     private long connectionStartTime = 0;
     private long lastActivityTime = 0;
     private Exception lastError = null;
+    private volatile SSLSocket authenticatedSocket;
     private int reconnectAttempts = 0;
 
     public BlockingEngine(int lengthHeaderSize, ByteOrder byteOrder) {
@@ -90,7 +91,7 @@ public class BlockingEngine implements ConnectionEngine {
 
         operationLock.lock();
         try {
-            if (socket != null && socket.isConnected()) {
+            if (isConnected()) {
                 changeState(ConnectionState.CONNECTED, "Already connected");
                 return; // Already connected
             }
@@ -146,6 +147,7 @@ public class BlockingEngine implements ConnectionEngine {
                     }
                     long tcpConnectStart = System.currentTimeMillis();
                     
+                    authenticatedSocket = null;
                     socket = new Socket();
                     socket.connect(new InetSocketAddress(config.getHost(), config.getPort()), 
                                   config.getConnectTimeoutMs());
@@ -187,9 +189,10 @@ public class BlockingEngine implements ConnectionEngine {
                         if (config == null || config.isEnableHotPathLogs()) {
                             System.out.println("Starting TLS handshake...");
                         }
-                        SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-                        socket = factory.createSocket(socket, config.getHost(), config.getPort(), true);
-                        ((SSLSocket) socket).startHandshake();
+                        SSLSocket tlsSocket = TlsSockets.layer(socket, config);
+                        socket = tlsSocket;
+                        TlsSockets.handshake(tlsSocket, config);
+                        authenticatedSocket = tlsSocket;
                         
                         long tlsTime = System.currentTimeMillis() - tlsStart;
                         changeState(ConnectionState.TLS_CONNECTED, "TLS handshake completed");
@@ -213,6 +216,12 @@ public class BlockingEngine implements ConnectionEngine {
                     return;
 
                 } catch (Exception e) {
+                    authenticatedSocket = null;
+                    if (socket != null) {
+                        try { socket.close(); } catch (IOException ignored) {}
+                        socket = null;
+                    }
+
                     lastException = e;
                     this.lastError = e;
                     this.reconnectAttempts++;
@@ -226,13 +235,8 @@ public class BlockingEngine implements ConnectionEngine {
                         System.err.println("Connection attempt " + (attempt + 1) + " failed: " + e.getClass().getSimpleName() + " - " + e.getMessage());
                     }
 
-                    if (socket != null) {
-                        try { socket.close(); } catch (IOException ignored) {}
-                        socket = null;
-                    }
-
                     // Check if we should retry
-                    boolean willRetry = (attempt < retryConfig.getMaxRetries() && retryConfig.shouldRetry(e));
+                    boolean willRetry = (attempt < retryConfig.getMaxRetries() && !(e instanceof SSLException) && retryConfig.shouldRetry(e));
 
                     if (willRetry) {
                         System.out.println("Retrying connection...");
@@ -271,6 +275,10 @@ public class BlockingEngine implements ConnectionEngine {
 
     @Override
     public IsoResponse sendAndReceive(byte[] message, FramingOptions framingOverride) throws IOException {
+        Socket activeSocket = config.isUseTls() ? authenticatedSocket : socket;
+        if (activeSocket == null || activeSocket.isClosed()) {
+            throw new IOException("Connection is not ready to send");
+        }
         changeState(ConnectionState.PREPARING_SEND, "Preparing to send message");
         if (stateListener != null) {
             stateListener.onSendStarted(message.length, "ISO-8583");
@@ -307,7 +315,7 @@ public class BlockingEngine implements ConnectionEngine {
             stateListener.onDataTransmissionStarted(total);
         }
         
-        OutputStream out = socket.getOutputStream();
+        OutputStream out = activeSocket.getOutputStream();
         if (lengthHeader != null) {
             out.write(lengthHeader, 0, eff.getLengthHeaderSize());
         }
@@ -331,7 +339,7 @@ public class BlockingEngine implements ConnectionEngine {
             stateListener.onResponseWaitStarted(config.getReadTimeoutMs());
         }
         
-        InputStream in = socket.getInputStream();
+        InputStream in = activeSocket.getInputStream();
         byte[] responseData = readResponse(in, eff, startTime);
         
         changeState(ConnectionState.DATA_RECEIVED, "Data received");
@@ -591,6 +599,7 @@ public class BlockingEngine implements ConnectionEngine {
         
         operationLock.lock();
         try {
+            authenticatedSocket = null;
             if (socket != null) {
                 changeState(ConnectionState.CLOSING_SOCKET, "Closing socket");
                 if (stateListener != null) {
@@ -628,7 +637,9 @@ public class BlockingEngine implements ConnectionEngine {
 
     @Override
     public boolean isConnected() {
-        return socket != null && socket.isConnected() && !socket.isClosed();
+        Socket current = socket;
+        return current != null && current.isConnected() && !current.isClosed()
+                && (!config.isUseTls() || current == authenticatedSocket);
     }
 
     @Override
@@ -656,7 +667,7 @@ public class BlockingEngine implements ConnectionEngine {
         ConnectionStatus.Builder builder = new ConnectionStatus.Builder();
         
         // Basic connection states
-        boolean socketConnected = socket != null && socket.isConnected();
+        boolean socketConnected = isConnected();
         boolean socketClosed = socket != null && socket.isClosed();
         boolean socketBound = socket != null && socket.isBound();
         
@@ -672,7 +683,7 @@ public class BlockingEngine implements ConnectionEngine {
                .hasError(lastError != null || currentState.isError())
                .timeout(currentState == ConnectionState.TIMEOUT)
                .tlsEnabled(config != null && config.isUseTls())
-               .tlsConnected(config != null && config.isUseTls() && currentState == ConnectionState.TLS_CONNECTED)
+               .tlsConnected(config != null && config.isUseTls() && isConnected())
                .socketBound(socketBound)
                .socketClosed(socketClosed)
                .currentState(currentState)

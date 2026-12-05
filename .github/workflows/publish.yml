@@ -36,31 +36,11 @@ jobs:
         tag_name: ${{ github.ref }}
         release_name: Release ${{ github.ref }}
         body: |
-          ## IsoSocket v${{ github.ref_name }}
-          
-          ### Features
-          - Dual Engine Support (Blocking and Non-blocking I/O)
-          - TLS/SSL Support with certificate pinning
-          - Automatic reconnection with exponential backoff
-          - Connection state management
-          - API 21+ support
-          - Thread-safe design
-          
-          ### Installation
+          See the [changelog](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md)
+          and [transport configuration guide](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/TRANSPORT_CONFIGURATION.md).
+
           ```gradle
-          implementation 'com.github.Miaadrajabi:IsoSocket:${{ github.ref_name }}'
-          ```
-          
-          ### Quick Start
-          ```java
-          TcpClient client = new TcpClient.Builder()
-              .host("example.com")
-              .port(8080)
-              .build();
-              
-          client.connect();
-          TcpResponse response = client.sendAndReceive("Hello".getBytes(), 5000);
-          client.close();
+          implementation 'com.github.Miaadrajabi:iso8583TCPSocketClient:${{ github.ref_name }}'
           ```
         draft: false
         prerelease: false

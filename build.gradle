@@ -1,11 +1,11 @@
-// Top-level build file for legacy-compatible build (Gradle 6.7.1, AGP 4.2.2)
+// Build toolchain for Android Studio and compileSdk 33 (Gradle 7.6.6, AGP 7.4.2).
 buildscript {
     repositories {
         google()
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:4.2.2'
+        classpath 'com.android.tools.build:gradle:7.4.2'
     }
 }
 
